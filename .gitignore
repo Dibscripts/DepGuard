@@ -1,0 +1,55 @@
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Node.js
+node_modules/
+.next/
+out/
+dist/
+build/
+coverage/
+
+# IDE
+.vscode/
+.idea/
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Temporary integration and parser test projects
+integration-test/
+pipfile_test/
+poetry_test/
+uv_test/
+test_package.json
+test_requirements.txt
+
+# Local AI and development tool files
+.agents/
+.github/
+**/.github/
+
+# Empty documentation directory
+
+# Older standalone test scripts
+backend/test_*.py
+
+# Backend test fixture
+backend/package.json
