@@ -90,8 +90,14 @@ export function exportScanToCSV(scan: ScanHistoryDetail): void {
         .map((version) => {
           const introduced = version.introduced_version ?? "Unknown";
           const fixed = version.fixed_version ?? "Not specified";
+          const lastAffected = version.last_affected_version
+            ? `; Last affected: ${version.last_affected_version}`
+            : "";
+          const limit = version.limit_version
+            ? `; Range ends before: ${version.limit_version}`
+            : "";
 
-          return `Introduced: ${introduced}; Fixed: ${fixed}`;
+          return `Introduced: ${introduced}; Fixed: ${fixed}${lastAffected}${limit}`;
         })
         .join(" | ");
 

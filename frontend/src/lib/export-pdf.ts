@@ -526,8 +526,15 @@ export function exportScanToPDF(scan: ScanHistoryDetail): void {
         finding.affected_versions ?? []
       )
         .map(
-          (version) =>
-            `Introduced: ${version.introduced_version ?? "Unknown"}; Fixed: ${version.fixed_version ?? "Not specified"}`
+          (version) => {
+            const lastAffected = version.last_affected_version
+              ? `; Last affected: ${version.last_affected_version}`
+              : "";
+            const limit = version.limit_version
+              ? `; Range ends before: ${version.limit_version}`
+              : "";
+            return `Introduced: ${version.introduced_version ?? "Unknown"}; Fixed: ${version.fixed_version ?? "Not specified"}${lastAffected}${limit}`;
+          }
         )
         .join("\n");
 

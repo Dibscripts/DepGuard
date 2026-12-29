@@ -8,17 +8,21 @@ const footerGroups = [
   {
     title: "Product",
     links: [
-      { label: "Features", href: "#features" },
-      { label: "How it works", href: "#workflow" },
-      { label: "Security", href: "#security" },
-      { label: "FAQ", href: "#faq" },
+      { label: "Features", href: "/#features" },
+      { label: "How it works", href: "/how-it-works" },
+      { label: "Security", href: "/#security" },
+      { label: "FAQ", href: "/#faq" },
     ],
   },
   {
     title: "Supported files",
     links: [
-      { label: "package.json", href: "#ecosystems" },
-      { label: "requirements.txt", href: "#ecosystems" },
+      { label: "package.json", href: "/#ecosystems" },
+      { label: "package-lock.json", href: "/#ecosystems" },
+      { label: "requirements.txt", href: "/#ecosystems" },
+      { label: "poetry.lock", href: "/#ecosystems" },
+      { label: "Pipfile.lock", href: "/#ecosystems" },
+      { label: "uv.lock", href: "/#ecosystems" },
     ],
   },
 ];
@@ -71,16 +75,29 @@ export function Footer() {
               </h3>
 
               <ul className="mt-5 space-y-4">
-                {group.links.map((link) => (
-                  <li key={link.label}>
-                    <Link
-                      href={link.href}
-                      className="text-sm text-muted transition-colors hover:text-foreground"
-                    >
-                      {link.label}
-                    </Link>
-                  </li>
-                ))}
+                {group.links.map((link) => {
+                  const isHomepageSectionLink = link.href.startsWith("/#");
+
+                  return (
+                    <li key={link.label}>
+                      {isHomepageSectionLink ? (
+                        <a
+                          href={link.href}
+                          className="text-sm text-muted transition-colors hover:text-foreground"
+                        >
+                          {link.label}
+                        </a>
+                      ) : (
+                        <Link
+                          href={link.href}
+                          className="text-sm text-muted transition-colors hover:text-foreground"
+                        >
+                          {link.label}
+                        </Link>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ))}

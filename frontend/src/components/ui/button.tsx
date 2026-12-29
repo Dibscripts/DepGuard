@@ -12,13 +12,13 @@ interface ButtonProps
 
 const variants: Record<ButtonVariant, string> = {
   primary:
-    "bg-primary text-white hover:bg-primary-hover border border-transparent",
+    "bg-primary text-white hover:bg-primary-hover hover:shadow-sm border border-transparent",
 
   secondary:
-    "bg-surface-secondary text-foreground hover:opacity-80 border border-transparent",
+    "bg-surface-secondary text-foreground hover:brightness-95 dark:hover:brightness-110 border border-transparent",
 
   outline:
-    "bg-transparent text-foreground border border-border hover:bg-surface-secondary",
+    "bg-transparent text-foreground border border-border hover:bg-surface-secondary hover:shadow-sm",
 
   ghost:
     "bg-transparent text-muted hover:text-foreground hover:bg-surface-secondary border border-transparent",
@@ -44,11 +44,12 @@ export function Button({
       className={`
         inline-flex items-center justify-center gap-2
         rounded-[8px] font-medium
-        transition-colors duration-150
+        transition-all duration-200 ease-out
+        active:scale-[0.98]
         focus-visible:outline-none
         focus-visible:ring-2 focus-visible:ring-primary
-        focus-visible:ring-offset-2
-        disabled:pointer-events-none disabled:opacity-50
+        focus-visible:ring-offset-2 focus-visible:ring-offset-background
+        disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50
         ${variants[variant]}
         ${sizes[size]}
         ${className}

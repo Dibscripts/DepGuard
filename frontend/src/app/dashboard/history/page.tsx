@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -15,10 +14,24 @@ import {
   GitBranch,
 } from "lucide-react";
 
-import {
-  getScanHistory,
-  type ScanHistoryItem,
-} from "@/lib/api";
+import { getScanHistory, type ScanHistoryItem } from "@/lib/api";
+
+function formatDate(date: string) {
+  const parsedDate = new Date(date);
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return "Invalid date";
+  }
+
+  return parsedDate.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
 
 export default function ScanHistoryPage() {
   const [scans, setScans] = useState<ScanHistoryItem[]>([]);
@@ -36,9 +49,7 @@ export default function ScanHistoryPage() {
       setScans(data);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to load scan history."
+        err instanceof Error ? err.message : "Unable to load scan history.",
       );
     } finally {
       setLoading(false);
@@ -46,7 +57,9 @@ export default function ScanHistoryPage() {
   }, []);
 
   useEffect(() => {
-    loadScans();
+    queueMicrotask(() => {
+      void loadScans();
+    });
   }, [loadScans]);
 
   const filteredScans = useMemo(() => {
@@ -56,19 +69,18 @@ export default function ScanHistoryPage() {
         String(scan.id).includes(search);
 
       const matchesStatus =
-        statusFilter === "ALL" ||
-        scan.status.toUpperCase() === statusFilter;
+        statusFilter === "ALL" || scan.status.toUpperCase() === statusFilter;
 
       return matchesSearch && matchesStatus;
     });
   }, [scans, search, statusFilter]);
 
   const completedScans = scans.filter(
-    (scan) => scan.status.toUpperCase() === "COMPLETED"
+    (scan) => scan.status.toUpperCase() === "COMPLETED",
   ).length;
 
   const failedScans = scans.filter(
-    (scan) => scan.status.toUpperCase() === "FAILED"
+    (scan) => scan.status.toUpperCase() === "FAILED",
   ).length;
 
   function getStatusStyle(status: string) {
@@ -104,12 +116,10 @@ export default function ScanHistoryPage() {
           type="button"
           onClick={loadScans}
           disabled={loading}
-          className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-surface-secondary disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface px-4 py-2.5 text-sm font-medium text-foreground transition-all duration-200 hover:border-primary/30 hover:bg-surface-secondary hover:shadow-sm active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+          aria-label="Refresh scan history"
         >
-          <RefreshCw
-            size={16}
-            className={loading ? "animate-spin" : ""}
-          />
+          <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
           Refresh
         </button>
       </div>
@@ -151,18 +161,22 @@ export default function ScanHistoryPage() {
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search by filename or scan ID..."
-            className="h-11 w-full rounded-lg border border-border bg-surface pl-10 pr-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted focus:border-primary"
+            className="h-11 w-full rounded-lg border border-border bg-surface pl-10 pr-4 text-sm text-foreground outline-none transition-all duration-200 placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary/20"
+            aria-label="Search scan history by filename or scan ID"
           />
         </div>
 
         <select
           value={statusFilter}
           onChange={(event) => setStatusFilter(event.target.value)}
-          className="h-11 rounded-lg border border-border bg-surface px-4 text-sm text-foreground outline-none focus:border-primary"
+          className="h-11 rounded-lg border border-border bg-surface px-4 text-sm text-foreground outline-none transition-all duration-200 focus:border-primary focus:ring-2 focus:ring-primary/20"
+          aria-label="Filter scans by status"
         >
           <option value="ALL">All statuses</option>
           <option value="COMPLETED">Completed</option>
           <option value="FAILED">Failed</option>
+          <option value="RUNNING">Running</option>
+          <option value="IN_PROGRESS">In Progress</option>
           <option value="SKIPPED">Skipped</option>
         </select>
       </div>
@@ -186,9 +200,7 @@ export default function ScanHistoryPage() {
       {/* Scan History Table */}
       <div className="overflow-hidden rounded-xl border border-border bg-surface">
         <div className="border-b border-border p-5">
-          <h3 className="font-semibold text-foreground">
-            Previous Scans
-          </h3>
+          <h3 className="font-semibold text-foreground">Previous Scans</h3>
           <p className="mt-1 text-xs text-muted">
             {filteredScans.length} scan(s) found
           </p>
@@ -200,24 +212,33 @@ export default function ScanHistoryPage() {
           </div>
         ) : filteredScans.length === 0 ? (
           <div className="p-12 text-center">
-            <History
-              size={30}
-              className="mx-auto text-muted"
-            />
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <History size={24} />
+            </div>
 
             <h3 className="mt-4 font-semibold text-foreground">
-              No scans found
+              {scans.length === 0 ? "No scans yet" : "No matching scans"}
             </h3>
 
             <p className="mt-2 text-sm text-muted">
               {scans.length === 0
-                ? "Your previous scans will appear here."
+                ? "Start your first dependency security scan to see results here."
                 : "Try changing your search or status filter."}
             </p>
+
+            {scans.length === 0 && (
+              <Link
+                href="/dashboard/scans"
+                className="mt-5 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white transition-all duration-200 hover:bg-primary-hover hover:shadow-md active:scale-[0.98]"
+              >
+                Start your first scan
+                <GitBranch size={16} />
+              </Link>
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[900px] text-left text-sm">
               <thead className="border-b border-border bg-surface-secondary/50">
                 <tr className="text-xs font-semibold text-muted">
                   <th className="px-5 py-4">Scan</th>
@@ -234,13 +255,12 @@ export default function ScanHistoryPage() {
                 {filteredScans.map((scan) => {
                   const findings = Number(
                     scan.vulnerability_summary?.total ??
-                    Object.entries(scan.vulnerability_summary ?? {})
-                      .filter(([key]) => key.toLowerCase() !== "total")
-                      .reduce(
-                        (total, [, value]) =>
-                          total + Number(value || 0),
-                        0
-                      )
+                      Object.entries(scan.vulnerability_summary ?? {})
+                        .filter(([key]) => key.toLowerCase() !== "total")
+                        .reduce(
+                          (total, [, value]) => total + Number(value || 0),
+                          0,
+                        ),
                   );
 
                   const isGithub = scan.source_type === "GITHUB";
@@ -302,9 +322,7 @@ export default function ScanHistoryPage() {
                       <td className="px-5 py-4">
                         <span
                           className={`font-semibold tabular-nums ${
-                            findings > 0
-                              ? "text-danger"
-                              : "text-success"
+                            findings > 0 ? "text-danger" : "text-success"
                           }`}
                         >
                           {findings}
@@ -312,7 +330,7 @@ export default function ScanHistoryPage() {
                       </td>
 
                       <td className="whitespace-nowrap px-5 py-4 text-xs text-muted">
-                        {new Date(scan.created_at).toLocaleString()}
+                        {formatDate(scan.created_at)}
                       </td>
 
                       <td className="px-5 py-4">

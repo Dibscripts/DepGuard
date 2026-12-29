@@ -5,25 +5,20 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from app.db.database import engine, Base
-from app.models import (
-    Project,
-    Scan,
-    ScanDependency,
-    VulnerabilityFinding,
-    Settings
-)
+from app.db.database import engine
+from app.models import Project, Scan, ScanDependency, VulnerabilityFinding, Settings, Workspace, User, WorkspaceMembership, WorkspaceDeletionRecord
 
 from app.api.projects import router as project_router
 from app.api.scans import router as scan_router
 from app.api.scan_history import router as scan_history_router
 from app.api.settings import router as settings_router
 from app.api.github import router as github_router
+from app.api.auth import router as auth_router
+from app.api.audit_logs import router as audit_logs_router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(bind=engine)
     yield
 
 
@@ -50,6 +45,8 @@ app.include_router(scan_router)
 app.include_router(scan_history_router)
 app.include_router(settings_router)
 app.include_router(github_router)
+app.include_router(auth_router)
+app.include_router(audit_logs_router)
 
 
 @app.get("/")

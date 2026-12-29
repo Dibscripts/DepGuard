@@ -60,7 +60,7 @@ const features = [
 
 export function FeaturesSection() {
   return (
-    <section id="features" className="py-24 sm:py-32">
+    <section id="features" className="scroll-mt-24 py-24 sm:py-32">
       <Container>
         <Reveal>
           <SectionHeading
@@ -80,19 +80,23 @@ export function FeaturesSection() {
                 delay={(index % 3) * 0.1}
                 className="h-full"
               >
-                <article className="group h-full bg-surface p-7 transition-colors duration-200 hover:bg-surface-secondary/60 sm:p-8">
+                <article className="group h-full bg-surface p-7 transition-colors duration-300 ease-out hover:bg-surface-secondary/70 sm:p-8">
                   <div className="flex items-center justify-between">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-background text-primary">
-                      <Icon size={19} strokeWidth={1.8} />
+                    <span className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-background text-primary transition-all duration-300 ease-out group-hover:border-primary/40 group-hover:bg-primary/10">
+                      <Icon
+                        size={19}
+                        strokeWidth={1.8}
+                        className="transition-transform duration-300 ease-out group-hover:scale-110"
+                      />
                     </span>
 
                     <ArrowUpRight
                       size={17}
-                      className="text-muted transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+                      className="text-muted transition-all duration-300 ease-out group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-primary"
                     />
                   </div>
 
-                  <h3 className="mt-7 text-lg font-semibold tracking-tight text-foreground">
+                  <h3 className="mt-7 text-lg font-semibold tracking-tight text-foreground transition-colors duration-300 group-hover:text-primary">
                     {feature.title}
                   </h3>
 

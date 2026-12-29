@@ -22,8 +22,8 @@ export default function Home() {
         <Hero />
         <TechnologyStrip />
         <ProblemSection />
-        <WorkflowSection />
         <FeaturesSection />
+        <WorkflowSection />
         <ProductPreview />
         <EcosystemsSection />
         <SecuritySection />

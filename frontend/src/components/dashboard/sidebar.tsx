@@ -3,16 +3,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { WorkspaceSwitcher } from "@/components/workspace/workspace-selector";
+import type { ServerIdentity } from "@/lib/server-identity";
 import {
   ShieldCheck,
   LayoutDashboard,
   ScanSearch,
+  FolderKanban,
   History,
   Settings,
   ArrowUpRight,
+  Users,
 } from "lucide-react";
 
-const navigation = [
+const memberNavigation = [
   {
     label: "Overview",
     href: "/dashboard",
@@ -22,6 +26,11 @@ const navigation = [
     label: "New Scan",
     href: "/dashboard/scans",
     icon: ScanSearch,
+  },
+  {
+    label: "Projects",
+    href: "/dashboard/projects",
+    icon: FolderKanban,
   },
   {
     label: "Scan History",
@@ -35,8 +44,19 @@ const navigation = [
   },
 ];
 
-export function Sidebar() {
+const adminNavigation = [
+  { label: "Admin overview", href: "/admin", icon: LayoutDashboard },
+  { label: "Projects", href: "/dashboard/projects", icon: FolderKanban },
+  { label: "New scan", href: "/dashboard/scans", icon: ScanSearch },
+  { label: "Scan history", href: "/dashboard/history", icon: History },
+  { label: "Team", href: "/admin/team", icon: Users },
+  { label: "Workspace settings", href: "/admin/settings", icon: Settings },
+];
+
+export function Sidebar({ identity }: { identity: ServerIdentity }) {
   const pathname = usePathname();
+  const role = identity.role ?? "MEMBER";
+  const navigation = role === "ADMIN" ? adminNavigation : memberNavigation;
 
   return (
     <aside className="hidden h-screen w-64 shrink-0 flex-col border-r border-border bg-surface md:flex">
@@ -52,10 +72,30 @@ export function Sidebar() {
         </span>
       </div>
 
+      <div className="px-4 pt-4">
+        {role === "ADMIN" ? (
+          <div className="rounded-lg border border-border bg-background px-3 py-2.5">
+            <p className="truncate text-xs font-medium text-foreground" title={identity.active_workspace_name ?? undefined}>
+              {identity.active_workspace_name ?? "Admin workspace"}
+            </p>
+            <Link href="/admin/workspaces" className="mt-1 block text-[11px] font-medium text-primary hover:underline">
+              Manage workspaces
+            </Link>
+          </div>
+        ) : (
+          <WorkspaceSwitcher
+            workspaces={identity.workspaces}
+            activeWorkspaceId={identity.active_workspace_id!}
+            allowCreateWorkspace
+            showSingleWorkspaceAsLabel
+          />
+        )}
+      </div>
+
       {/* Navigation */}
       <div className="flex-1 px-4 py-7">
         <p className="mb-4 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
-          Workspace
+          {role === "ADMIN" ? "Administration" : "Workspace"}
         </p>
 
         <nav aria-label="Dashboard navigation" className="space-y-1">
@@ -71,6 +111,7 @@ export function Sidebar() {
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={active ? "page" : undefined}
                 className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                   active
                     ? "bg-surface-secondary text-primary"

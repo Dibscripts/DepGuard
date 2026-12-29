@@ -1,9 +1,8 @@
-
 import re
-from urllib import response
-from urllib import response
 from urllib.parse import urlparse
+
 import httpx
+
 from app.parsers.npm_parser import parse_package_json
 from app.parsers.python_parser import parse_requirements_txt
 from app.parsers.npm_lock_parser import parse_package_lock
@@ -11,12 +10,9 @@ from app.parsers.poetry_lock_parser import parse_poetry_lock
 from app.parsers.pipfile_lock_parser import parse_pipfile_lock
 from app.parsers.uv_lock_parser import parse_uv_lock
 
-def validate_github_repo_url(repo_url: str) -> dict:
-    """
-    Validate a public GitHub repository URL.
 
-    Returns the repository owner, name and canonical URL.
-    """
+def validate_github_repo_url(repo_url: str) -> dict:
+    """Validate a public GitHub repository URL."""
 
     if not repo_url or not repo_url.strip():
         raise ValueError("GitHub repository URL cannot be empty.")
@@ -71,17 +67,10 @@ def validate_github_repo_url(repo_url: str) -> dict:
     }
 
 
-
 async def fetch_github_repository(owner: str, repository: str) -> dict:
-    """
-    Verify that a GitHub repository exists and is public.
-    Retrieve its basic information.
-    """
+    """Verify that a GitHub repository exists and is public."""
 
-    api_url = (
-        f"https://api.github.com/repos/{owner}/{repository}"
-    )
-
+    api_url = f"https://api.github.com/repos/{owner}/{repository}"
     headers = {
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28"
@@ -92,8 +81,8 @@ async def fetch_github_repository(owner: str, repository: str) -> dict:
             response = await client.get(
                 api_url,
                 headers=headers,
-                follow_redirects=True
-)
+                follow_redirects=False
+            )
 
             if response.url.host != "api.github.com":
                 raise ValueError("Unexpected GitHub API redirect destination.")
@@ -142,33 +131,25 @@ async def discover_repository_manifests(
     repository: str,
     default_branch: str
 ) -> list:
-    """
-    Discover supported dependency manifest files
-    in the root directory of a GitHub repository.
-    """
+    """Discover supported dependency manifests in the repository root."""
 
     api_url = (
         f"https://api.github.com/repos/"
         f"{owner}/{repository}/contents"
     )
-
     headers = {
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28"
     }
-
-    params = {
-        "ref": default_branch
-    }
+    params = {"ref": default_branch}
 
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
-
             response = await client.get(
                 api_url,
                 headers=headers,
                 params=params,
-                follow_redirects=True
+                follow_redirects=False
             )
 
             if response.url.host != "api.github.com":
@@ -177,9 +158,7 @@ async def discover_repository_manifests(
                 )
 
         if response.status_code == 404:
-            raise ValueError(
-                "Repository contents or branch not found."
-            )
+            raise ValueError("Repository contents or branch not found.")
 
         if response.status_code == 403:
             raise ValueError(
@@ -208,9 +187,7 @@ async def discover_repository_manifests(
         }
 
         manifests = []
-
         for item in contents:
-
             if (
                 item.get("type") == "file"
                 and item.get("name") in supported_files
@@ -230,13 +207,11 @@ async def discover_repository_manifests(
         raise ValueError("Could not connect to GitHub API.")
 
 
-async def download_repository_manifest(download_url: str) -> str:
-    """
-    Download a dependency manifest securely from GitHub.
-    Returns the file content as UTF-8 text.
-    """
-
-    from urllib.parse import urlparse
+async def download_repository_manifest(
+    download_url: str,
+    max_file_size_mb: int = 1
+) -> str:
+    """Download a GitHub manifest subject to the configured size limit."""
 
     parsed_url = urlparse(download_url)
 
@@ -251,47 +226,44 @@ async def download_repository_manifest(download_url: str) -> str:
     ):
         raise ValueError("Invalid GitHub manifest download URL.")
 
-    max_file_size = 1024 * 1024  # 1 MB
+    if max_file_size_mb not in (1, 2, 5):
+        raise ValueError("Configured manifest size limit must be 1, 2 or 5 MB.")
+
+    max_file_size = max_file_size_mb * 1024 * 1024
+    limit_message = f"Manifest exceeds the {max_file_size_mb} MB size limit."
 
     try:
         async with httpx.AsyncClient(
             timeout=15.0,
             follow_redirects=False
         ) as client:
-
             async with client.stream("GET", download_url) as response:
-
                 if response.status_code != 200:
                     raise ValueError(
                         f"Manifest download failed: HTTP {response.status_code}"
                     )
 
                 content_length = response.headers.get("content-length")
-
                 if content_length:
                     try:
-                        if int(content_length) > max_file_size:
-                            raise ValueError(
-                                "Manifest exceeds the 1 MB size limit."
-                            )
-                    except ValueError as error:
-                        if str(error) == "Manifest exceeds the 1 MB size limit.":
-                            raise
+                        declared_size = int(content_length)
+                    except ValueError:
                         raise ValueError("Invalid manifest content length.")
 
-                content = bytearray()
+                    if declared_size < 0:
+                        raise ValueError("Invalid manifest content length.")
 
+                    if declared_size > max_file_size:
+                        raise ValueError(limit_message)
+
+                content = bytearray()
                 async for chunk in response.aiter_bytes():
                     content.extend(chunk)
-
                     if len(content) > max_file_size:
-                        raise ValueError(
-                            "Manifest exceeds the 1 MB size limit."
-                        )
+                        raise ValueError(limit_message)
 
         try:
             return content.decode("utf-8-sig")
-
         except UnicodeDecodeError:
             raise ValueError(
                 "Manifest must contain valid UTF-8 text."
@@ -305,29 +277,19 @@ async def download_repository_manifest(download_url: str) -> str:
 
 
 def parse_repository_manifest(filename: str, file_content: str) -> list:
-    """
-    Parse a downloaded GitHub dependency manifest
-    using the existing DepGuard parsers.
-    """
+    """Parse a downloaded GitHub dependency manifest."""
 
     if filename == "package.json":
         return parse_package_json(file_content)
-
     elif filename == "package-lock.json":
         return parse_package_lock(file_content)
-
     elif filename == "requirements.txt":
         return parse_requirements_txt(file_content)
-
     elif filename == "poetry.lock":
         return parse_poetry_lock(file_content)
-
     elif filename == "Pipfile.lock":
         return parse_pipfile_lock(file_content)
-
     elif filename == "uv.lock":
         return parse_uv_lock(file_content)
 
-    raise ValueError(
-        f"Unsupported dependency manifest: {filename}"
-    )
+    raise ValueError(f"Unsupported dependency manifest: {filename}")

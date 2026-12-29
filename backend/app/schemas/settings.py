@@ -1,5 +1,6 @@
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field, ConfigDict
 
@@ -17,11 +18,7 @@ class SettingsUpdate(BaseModel):
         pattern="^(light|dark|system)$"
     )
 
-    max_file_size_mb: int = Field(
-        default=1,
-        ge=1,
-        le=1
-    )
+    max_file_size_mb: Literal[1, 2, 5] = 1
 
     enable_npm: bool = True
 

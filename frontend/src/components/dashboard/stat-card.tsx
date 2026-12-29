@@ -7,6 +7,7 @@ interface StatCardProps {
   description: string;
   icon: LucideIcon;
   iconColor?: string;
+  valueColor?: string;
 }
 
 export function StatCard({
@@ -15,20 +16,25 @@ export function StatCard({
   description,
   icon: Icon,
   iconColor = "text-primary",
+  valueColor = "text-foreground",
 }: StatCardProps) {
   return (
-    <div className="rounded-xl border border-border bg-surface p-5 transition-colors hover:bg-surface-secondary/40">
+    <div className="rounded-xl border border-border bg-surface p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm font-medium text-muted">
           {title}
         </p>
 
-        <span className={`flex h-9 w-9 items-center justify-center rounded-lg bg-surface-secondary ${iconColor}`}>
-          <Icon size={18} strokeWidth={1.8} />
+        <span
+          className={`flex h-10 w-10 items-center justify-center rounded-lg bg-surface-secondary ${iconColor}`}
+        >
+          <Icon size={20} strokeWidth={1.8} />
         </span>
       </div>
 
-      <p className="mt-5 font-mono text-3xl font-semibold tracking-tight text-foreground">
+      <p
+        className={`mt-5 font-mono text-3xl font-semibold tracking-tight ${valueColor}`}
+      >
         {value.toLocaleString()}
       </p>
 

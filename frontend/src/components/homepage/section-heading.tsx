@@ -16,26 +16,33 @@ export function SectionHeading({
   align = "left",
   className = "",
 }: SectionHeadingProps) {
+  const isCentered = align === "center";
+
   return (
     <div
       className={`
-        max-w-2xl
-        ${align === "center" ? "mx-auto text-center" : "text-left"}
+        w-full max-w-2xl
+        ${isCentered ? "mx-auto text-center" : "text-left"}
         ${className}
       `}
     >
       {eyebrow && (
-        <p className="mb-3 text-sm font-semibold text-primary">
+        <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-primary sm:text-xs">
           {eyebrow}
         </p>
       )}
 
-      <h2 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+      <h2 className="text-balance text-3xl font-semibold leading-[1.2] tracking-[-0.035em] text-foreground sm:text-4xl lg:text-[42px]">
         {title}
       </h2>
 
       {description && (
-        <p className="mt-4 text-base leading-7 text-muted sm:text-lg">
+        <p
+          className={`
+            mt-5 text-sm leading-7 text-muted sm:text-base sm:leading-8
+            ${isCentered ? "mx-auto max-w-xl" : "max-w-xl"}
+          `}
+        >
           {description}
         </p>
       )}

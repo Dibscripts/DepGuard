@@ -1,16 +1,33 @@
-
 "use client";
 
-import { ThemeProvider as NextThemesProvider } from "next-themes";
-import type { ThemeProviderProps } from "next-themes";
+import type { ReactNode } from "react";
+import {
+  ThemeProvider as NextThemesProvider,
+  useTheme as useNextTheme,
+} from "next-themes";
 
-export function ThemeProvider({
-  children,
-  ...props
-}: ThemeProviderProps) {
+export type Theme = "light" | "dark" | "system";
+
+export function ThemeProvider({ children }: { children: ReactNode }) {
   return (
-    <NextThemesProvider {...props}>
+    <NextThemesProvider
+      attribute="class"
+      defaultTheme="light"
+      enableSystem
+      storageKey="theme"
+      disableTransitionOnChange
+    >
       {children}
     </NextThemesProvider>
   );
+}
+
+export function useTheme() {
+  const { theme, resolvedTheme, setTheme } = useNextTheme();
+
+  return {
+    theme: (theme === "light" || theme === "dark" ? theme : "system") as Theme,
+    resolvedTheme: resolvedTheme === "dark" ? "dark" as const : "light" as const,
+    setTheme: (nextTheme: Theme) => setTheme(nextTheme),
+  };
 }

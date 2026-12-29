@@ -1,8 +1,9 @@
 
-from fastapi import APIRouter, UploadFile, File, HTTPException, Depends
+from fastapi import APIRouter, UploadFile, File, HTTPException, Depends, Form
 from sqlalchemy.orm import Session
 
 from app.db.database import get_db
+from app.core.auth import AuthContext, get_accessible_project, get_current_user
 from app.models.settings import Settings
 
 from app.parsers.npm_parser import parse_package_json
@@ -21,7 +22,6 @@ router = APIRouter(
     tags=["Dependency Scanning"]
 )
 
-MAX_FILE_SIZE = 1024 * 1024  # 1 MB
 
 SUPPORTED_FILES = [
     "package.json",
@@ -33,17 +33,33 @@ SUPPORTED_FILES = [
 ]
 
 
-def check_ecosystem_enabled(
-    filename: str,
-    db: Session
-):
+def get_max_file_size_bytes(db: Session, workspace_id: int) -> int:
+    """
+    Get the configured upload limit from application settings.
+    Defaults to 1 MB if settings are unavailable.
+    """
+
+    settings = db.query(Settings).filter(
+        Settings.workspace_id == workspace_id
+    ).first()
+
+    max_size_mb = (
+        settings.max_file_size_mb
+        if settings and settings.max_file_size_mb
+        else 1
+    )
+
+    return max_size_mb * 1024 * 1024
+
+
+def check_ecosystem_enabled(filename: str, db: Session, workspace_id: int):
     """
     Check whether the uploaded file's ecosystem
     is enabled in application settings.
     """
 
     settings = db.query(Settings).filter(
-        Settings.id == 1
+        Settings.workspace_id == workspace_id
     ).first()
 
     if settings is None:
@@ -69,10 +85,26 @@ def check_ecosystem_enabled(
             )
 
 
-def parse_uploaded_content(
-    filename: str,
-    content: bytes
-):
+def validate_project(project_id: int | None, db: Session, context: AuthContext):
+    """
+    Validate the selected project before scanning.
+    """
+
+    if project_id is None:
+        return None
+
+    project = get_accessible_project(db, project_id, context)
+
+    if project.is_archived:
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot scan using an archived project."
+        )
+
+    return project
+
+
+def parse_uploaded_content(filename: str, content: bytes):
     """
     Decode and parse the uploaded dependency file.
     """
@@ -122,17 +154,34 @@ def parse_uploaded_content(
         )
 
 
-async def read_dependency_file(file: UploadFile):
+async def read_dependency_file(
+    file: UploadFile,
+    db: Session,
+    workspace_id: int,
+):
     """
-    Validate file size and read uploaded content.
+    Read the uploaded file using the configured size limit.
+    Reads at most one byte beyond the limit to detect oversized files.
     """
 
-    content = await file.read(MAX_FILE_SIZE + 1)
+    max_size = get_max_file_size_bytes(db, workspace_id)
 
-    if len(content) > MAX_FILE_SIZE:
+    content = await file.read(max_size + 1)
+
+    if len(content) > max_size:
+        settings = db.query(Settings).filter(
+            Settings.workspace_id == workspace_id
+        ).first()
+
+        limit_mb = (
+            settings.max_file_size_mb
+            if settings and settings.max_file_size_mb
+            else 1
+        )
+
         raise HTTPException(
             status_code=413,
-            detail="File size exceeds the 1 MB limit."
+            detail=f"File size exceeds the {limit_mb} MB limit."
         )
 
     return content
@@ -157,16 +206,17 @@ def validate_filename(filename: str):
 @router.post("/parse")
 async def parse_dependency_file(
     file: UploadFile = File(...),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    context: AuthContext = Depends(get_current_user),
 ):
     filename = file.filename or ""
 
     try:
         validate_filename(filename)
 
-        check_ecosystem_enabled(filename, db)
+        check_ecosystem_enabled(filename, db, context.workspace_id)
 
-        content = await read_dependency_file(file)
+        content = await read_dependency_file(file, db, context.workspace_id)
 
         dependencies = parse_uploaded_content(
             filename,
@@ -190,16 +240,20 @@ async def parse_dependency_file(
 @router.post("/analyze")
 async def analyze_dependency_file(
     file: UploadFile = File(...),
-    db: Session = Depends(get_db)
+    project_id: int | None = Form(default=None),
+    db: Session = Depends(get_db),
+    context: AuthContext = Depends(get_current_user),
 ):
     filename = file.filename or ""
 
     try:
         validate_filename(filename)
 
-        check_ecosystem_enabled(filename, db)
+        check_ecosystem_enabled(filename, db, context.workspace_id)
 
-        content = await read_dependency_file(file)
+        project = validate_project(project_id, db, context)
+
+        content = await read_dependency_file(file, db, context.workspace_id)
 
         dependencies = parse_uploaded_content(
             filename,
@@ -215,7 +269,10 @@ async def analyze_dependency_file(
             dependencies=[
                 dependency.model_dump()
                 for dependency in dependencies
-            ]
+            ],
+            project_id=project.id if project else None,
+            workspace_id=context.workspace_id,
+            created_by_user_id=context.user.id,
         )
 
         return {
@@ -223,6 +280,7 @@ async def analyze_dependency_file(
             "message": "Scan completed and saved successfully.",
             "scan_id": saved_scan.id,
             "filename": filename,
+            "project_id": saved_scan.project_id,
             **scan_result
         }
 

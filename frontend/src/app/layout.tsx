@@ -1,8 +1,10 @@
 
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/providers/theme-provider";
+import { ClerkProvider } from "@clerk/nextjs";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -33,15 +35,21 @@ export default function RootLayout({
       lang="en" suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try { if (localStorage.getItem("theme") === "system") localStorage.setItem("theme", "light"); } catch {}`,
+          }}
+        />
+      </head>
       <body className="min-h-full flex flex-col">
-  <ThemeProvider
-    attribute="class"
-    defaultTheme="system"
-    enableSystem
-    disableTransitionOnChange
-  >
-    {children}
+  <ClerkProvider>
+  <ThemeProvider>
+    <Suspense fallback={<div className="min-h-screen bg-background" aria-busy="true" />}>
+      {children}
+    </Suspense>
   </ThemeProvider>
+  </ClerkProvider>
 </body>
     </html>
   );

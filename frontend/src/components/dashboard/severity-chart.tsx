@@ -39,6 +39,11 @@ export function SeverityChart({ summary }: SeverityChartProps) {
     { severity: "Unknown", count: summary.unknown },
   ];
 
+  const totalFindings = data.reduce(
+    (total, item) => total + item.count,
+    0
+  );
+
   return (
     <div className="rounded-xl border border-border bg-surface p-6">
       <div className="mb-6">
@@ -51,58 +56,84 @@ export function SeverityChart({ summary }: SeverityChartProps) {
         </p>
       </div>
 
-      <div className="h-[280px] w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart
-            data={data}
-            margin={{ top: 10, right: 10, left: -20, bottom: 5 }}
-          >
-            <CartesianGrid
-              strokeDasharray="3 3"
-              vertical={false}
-              stroke="var(--color-border)"
-            />
+      {totalFindings === 0 ? (
+        <div
+          role="status"
+          className="flex h-[280px] flex-col items-center justify-center rounded-lg border border-dashed border-border"
+        >
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-success/10 text-success">
+            <span className="text-xl font-semibold">0</span>
+          </div>
 
-            <XAxis
-              dataKey="severity"
-              tick={{ fontSize: 12 }}
-              axisLine={false}
-              tickLine={false}
-            />
+          <p className="mt-4 text-sm font-medium text-foreground">
+            No vulnerability findings
+          </p>
 
-            <YAxis
-              allowDecimals={false}
-              tick={{ fontSize: 12 }}
-              axisLine={false}
-              tickLine={false}
-            />
-
-            <Tooltip
-              cursor={{ fill: "var(--color-surface-secondary)" }}
-              contentStyle={{
-                backgroundColor: "var(--color-surface)",
-                border: "1px solid var(--color-border)",
-                borderRadius: "10px",
-                fontSize: "12px",
-              }}
-            />
-
-            <Bar
-              dataKey="count"
-              name="Findings"
-              radius={[5, 5, 0, 0]}
-              maxBarSize={48}
+          <p className="mt-2 text-center text-xs text-muted">
+            No vulnerability findings are recorded in the latest completed scan.
+          </p>
+        </div>
+      ) : (
+        <div className="h-[280px] w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={data}
+              margin={{ top: 10, right: 10, left: -20, bottom: 5 }}
             >
-              {data.map((item) => (
-                <Cell
-                  key={item.severity}
-                  fill={severityColors[item.severity]}
-                />
-              ))}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
+              <CartesianGrid
+                strokeDasharray="3 3"
+                vertical={false}
+                stroke="var(--color-border)"
+              />
+
+              <XAxis
+                dataKey="severity"
+                tick={{
+                  fontSize: 12,
+                  fill: "var(--color-muted)",
+                }}
+                axisLine={false}
+                tickLine={false}
+              />
+
+              <YAxis
+                allowDecimals={false}
+                tick={{
+                  fontSize: 12,
+                  fill: "var(--color-muted)",
+                }}
+                axisLine={false}
+                tickLine={false}
+              />
+
+              <Tooltip
+                cursor={{ fill: "var(--color-surface-secondary)" }}
+                contentStyle={{
+                  backgroundColor: "var(--color-surface)",
+                  border: "1px solid var(--color-border)",
+                  borderRadius: "10px",
+                  fontSize: "12px",
+                  color: "var(--color-foreground)",
+                }}
+              />
+
+              <Bar
+                dataKey="count"
+                name="Findings"
+                radius={[5, 5, 0, 0]}
+                maxBarSize={48}
+              >
+                {data.map((item) => (
+                  <Cell
+                    key={item.severity}
+                    fill={severityColors[item.severity]}
+                  />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      )}
     </div>
   );
 }

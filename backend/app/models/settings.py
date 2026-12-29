@@ -1,5 +1,5 @@
 
-from sqlalchemy import Column, Integer, String, Text, DateTime, Boolean
+from sqlalchemy import Column, Integer, String, Text, DateTime, Boolean, ForeignKey
 from sqlalchemy.sql import func
 
 from app.db.database import Base
@@ -7,8 +7,10 @@ from app.db.database import Base
 
 class Settings(Base):
     __tablename__ = "settings"
+    __table_args__ = ({"mysql_engine": "InnoDB"},)
 
-    id = Column(Integer, primary_key=True, default=1)
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    workspace_id = Column(Integer, ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
 
     workspace_name = Column(
         String(100),

@@ -95,22 +95,42 @@ async def check_vulnerability(
             for version_range in affected.get("ranges", []):
 
                 events = version_range.get("events", [])
-
                 introduced = None
-                fixed = None
 
                 for event in events:
-
                     if "introduced" in event:
+                        if introduced is not None:
+                            affected_info.append({
+                                "introduced_version": introduced,
+                                "fixed_version": None,
+                            })
                         introduced = event["introduced"]
+                    elif "fixed" in event:
+                        affected_info.append({
+                            "introduced_version": introduced,
+                            "fixed_version": event["fixed"],
+                        })
+                        introduced = None
+                    elif "last_affected" in event:
+                        affected_info.append({
+                            "introduced_version": introduced,
+                            "fixed_version": None,
+                            "last_affected_version": event["last_affected"],
+                        })
+                        introduced = None
+                    elif "limit" in event:
+                        affected_info.append({
+                            "introduced_version": introduced,
+                            "fixed_version": None,
+                            "limit_version": event["limit"],
+                        })
+                        introduced = None
 
-                    if "fixed" in event:
-                        fixed = event["fixed"]
-
-                affected_info.append({
-                    "introduced_version": introduced,
-                    "fixed_version": fixed
-                })
+                if introduced is not None:
+                    affected_info.append({
+                        "introduced_version": introduced,
+                        "fixed_version": None,
+                    })
 
         vulnerabilities.append({
             "id": vuln.get("id"),

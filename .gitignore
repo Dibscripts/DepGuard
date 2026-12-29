@@ -3,6 +3,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+backend/.venv312/
 venv/
 .pytest_cache/
 .coverage

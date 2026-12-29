@@ -1,8 +1,10 @@
 
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { VulnerabilityCard } from "@/components/dashboard/vulnerability-card";
 import {
   UploadCloud,
@@ -15,17 +17,22 @@ import {
   CheckCircle2,
   Search,
   GitBranch,
+  FolderKanban,
 } from "lucide-react";
 
 import {
   analyzeDependencyFile,
   scanGitHubRepository,
   getSettings,
+  getProject,
+  type Project,
   type ScanAnalysisResponse,
   type GitHubScanResponse,
 } from "@/lib/api";
 
-export default function NewScanPage() {
+function NewScanPageContent() {
+  const searchParams = useSearchParams();
+  const projectIdParam = searchParams.get("projectId");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -46,8 +53,14 @@ export default function NewScanPage() {
 
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [settingsError, setSettingsError] = useState("");
+  const [maxFileSizeMb, setMaxFileSizeMb] = useState(1);
 
-  const MAX_FILE_SIZE = 1024 * 1024;
+  const [projectId, setProjectId] = useState<number | null>(null);
+  const [project, setProject] = useState<Project | null>(null);
+  const [projectLoading, setProjectLoading] = useState(false);
+  const [projectError, setProjectError] = useState("");
+
+  const MAX_FILE_SIZE = maxFileSizeMb * 1024 * 1024;
   const noEcosystemsEnabled = !enabledEcosystems.npm && !enabledEcosystems.pypi;
   const isBusy = isScanning || githubScanning;
 
@@ -60,6 +73,7 @@ export default function NewScanPage() {
           npm: settings.enable_npm,
           pypi: settings.enable_pypi,
         });
+        setMaxFileSizeMb(settings.max_file_size_mb || 1);
       } catch (err) {
         setSettingsError(
           err instanceof Error ? err.message : "Unable to load scanning preferences."
@@ -71,6 +85,64 @@ export default function NewScanPage() {
 
     loadEcosystemSettings();
   }, []);
+
+  useEffect(() => {
+    if (!projectIdParam) {
+      queueMicrotask(() => {
+        setProjectId(null);
+        setProject(null);
+        setProjectError("");
+      });
+      return;
+    }
+
+    const parsedId = Number(projectIdParam);
+
+    if (!Number.isInteger(parsedId) || parsedId <= 0) {
+      queueMicrotask(() => setProjectError("Invalid project ID."));
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadProject() {
+      try {
+        setProjectLoading(true);
+        setProjectError("");
+
+        const result = await getProject(parsedId);
+
+        if (cancelled) return;
+
+        setProjectId(parsedId);
+        setProject(result);
+
+        if (result.is_archived) {
+          setProjectError(
+            "This project is archived. Restore it before starting a scan."
+          );
+        }
+      } catch (err) {
+        if (cancelled) return;
+
+        setProjectError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load the selected project."
+        );
+      } finally {
+        if (!cancelled) {
+          setProjectLoading(false);
+        }
+      }
+    }
+
+    loadProject();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [projectIdParam]);
 
 
 function validateFile(file: File) {
@@ -119,7 +191,6 @@ function validateFile(file: File) {
   setSelectedFile(file);
 }
 
-
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (file) validateFile(file);
@@ -129,7 +200,10 @@ function validateFile(file: File) {
   function handleDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
     setIsDragging(false);
-    if (settingsLoading || settingsError || isBusy) return;
+    if (
+      settingsLoading || settingsError || isBusy || noEcosystemsEnabled ||
+      projectLoading || projectError || project?.is_archived
+    ) return;
 
     const file = event.dataTransfer.files?.[0];
     if (file) validateFile(file);
@@ -143,7 +217,10 @@ function validateFile(file: File) {
   }
 
   async function handleStartScan() {
-    if (!selectedFile || isBusy || settingsLoading || settingsError) return;
+    if (
+      !selectedFile || isBusy || settingsLoading || settingsError ||
+      projectLoading || projectError || project?.is_archived
+    ) return;
 
     setError("");
     setGithubError("");
@@ -152,7 +229,10 @@ function validateFile(file: File) {
     setIsScanning(true);
 
     try {
-      const result = await analyzeDependencyFile(selectedFile);
+      const result = await analyzeDependencyFile(
+        selectedFile,
+        projectId ?? undefined
+      );
       setScanResult(result);
     } catch (err) {
       setError(
@@ -166,7 +246,8 @@ function validateFile(file: File) {
   async function handleGitHubScan() {
     if (
       !githubUrl.trim() || isBusy || settingsLoading ||
-      settingsError || noEcosystemsEnabled
+      settingsError || noEcosystemsEnabled || projectLoading ||
+      projectError || project?.is_archived
     ) return;
 
     setGithubError("");
@@ -177,7 +258,10 @@ function validateFile(file: File) {
     setGithubScanning(true);
 
     try {
-      const result = await scanGitHubRepository(githubUrl.trim());
+      const result = await scanGitHubRepository(
+        githubUrl.trim(),
+        projectId ?? undefined
+      );
       setGithubResult(result);
       setScanResult(result);
     } catch (err) {
@@ -208,6 +292,47 @@ function validateFile(file: File) {
         </p>
       </div>
 
+      {projectLoading && (
+        <div className="mb-6 rounded-xl border border-border bg-surface p-4 text-sm text-muted">
+          Loading project information...
+        </div>
+      )}
+
+      {project && !projectLoading && (
+        <div className="mb-6 rounded-xl border border-primary/30 bg-primary/5 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <ShieldCheck size={19} className="text-primary" />
+                <h3 className="font-semibold text-foreground">
+                  Scanning Project: {project.name}
+                </h3>
+              </div>
+              <p className="mt-2 text-xs text-muted">
+                This scan will automatically be associated with this project.
+              </p>
+            </div>
+            <Link
+              href={`/dashboard/projects/${project.id}`}
+              className="inline-flex items-center gap-2 rounded-lg border border-primary/30 bg-surface px-3 py-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/5"
+            >
+              <FolderKanban size={15} />
+              Project dashboard
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {projectError && (
+        <div
+          role="alert"
+          className="mb-6 flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/5 p-4 text-sm text-danger"
+        >
+          <AlertCircle size={18} className="shrink-0" />
+          {projectError}
+        </div>
+      )}
+
       {/* GitHub Repository Scanning */}
       <div className="mb-6 rounded-xl border border-border bg-surface p-6 sm:p-8">
         <div className="mb-5 flex items-center gap-3">
@@ -230,10 +355,15 @@ function validateFile(file: File) {
           onChange={(event) => {
             setGithubUrl(event.target.value);
             setGithubError("");
-          }}
+            setGithubResult(null);
+            setScanResult(null);
+      }}
           placeholder="https://github.com/facebook/react"
-          disabled={isBusy || settingsLoading || !!settingsError || noEcosystemsEnabled}
-          className="w-full rounded-lg border border-border bg-surface px-4 py-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted focus:border-primary disabled:opacity-50"
+          disabled={
+            isBusy || settingsLoading || !!settingsError || noEcosystemsEnabled ||
+            projectLoading || !!projectError
+          }
+          className="w-full rounded-lg border border-border bg-surface px-4 py-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-50"
         />
 
         {githubError && (
@@ -246,8 +376,11 @@ function validateFile(file: File) {
         <button
           type="button"
           onClick={handleGitHubScan}
-          disabled={!githubUrl.trim() || isBusy || settingsLoading || !!settingsError || noEcosystemsEnabled}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={
+            !githubUrl.trim() || isBusy || settingsLoading || !!settingsError ||
+            noEcosystemsEnabled || projectLoading || !!projectError
+          }
+          className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-white transition-all duration-200 hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50"
         >
           {githubScanning ? (
             <>
@@ -317,14 +450,37 @@ function validateFile(file: File) {
 
         {/* File Upload Area */}
         <div
+          role="button"
+          tabIndex={0}
+          aria-label="Choose a dependency file to upload"
+          aria-disabled={
+            isBusy || settingsLoading || !!settingsError || noEcosystemsEnabled ||
+            projectLoading || !!projectError
+          }
+          onKeyDown={(event) => {
+            if (
+              (event.key === "Enter" || event.key === " ") &&
+              !isBusy && !settingsLoading && !settingsError && !noEcosystemsEnabled &&
+              !projectLoading && !projectError && !project?.is_archived
+            ) {
+              event.preventDefault();
+              fileInputRef.current?.click();
+            }
+          }}
           onDragOver={(event) => {
             event.preventDefault();
-            if (!isBusy && !settingsLoading && !settingsError) setIsDragging(true);
+            if (
+              !isBusy && !settingsLoading && !settingsError && !noEcosystemsEnabled &&
+              !projectLoading && !projectError && !project?.is_archived
+            ) setIsDragging(true);
           }}
           onDragLeave={() => setIsDragging(false)}
           onDrop={handleDrop}
           onClick={() => {
-            if (!isBusy && !settingsLoading && !settingsError && !noEcosystemsEnabled) {
+            if (
+              !isBusy && !settingsLoading && !settingsError && !noEcosystemsEnabled &&
+              !projectLoading && !projectError && !project?.is_archived
+            ) {
               fileInputRef.current?.click();
             }
           }}
@@ -333,10 +489,11 @@ function validateFile(file: File) {
               ? "border-primary bg-primary/5"
               : "border-border hover:border-primary/60 hover:bg-surface-secondary/40"
           } ${
-            isBusy || settingsLoading || settingsError || noEcosystemsEnabled
+            isBusy || settingsLoading || settingsError || noEcosystemsEnabled ||
+            projectLoading || projectError || project?.is_archived
               ? "cursor-not-allowed opacity-60"
               : "cursor-pointer"
-          }`}
+          } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
         >
           <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <UploadCloud size={28} />
@@ -347,7 +504,7 @@ function validateFile(file: File) {
             Choose file
           </span>
           <p className="mt-4 text-[11px] text-muted">
-            Supported: enabled ecosystems only · Maximum 1 MB
+            Supported: enabled ecosystems only · Maximum {maxFileSizeMb} MB
           </p>
 
           <input
@@ -355,7 +512,10 @@ function validateFile(file: File) {
             type="file"
             accept=".json,.txt,.lock"
             onChange={handleFileChange}
-            disabled={isBusy || settingsLoading || !!settingsError || noEcosystemsEnabled}
+            disabled={
+            isBusy || settingsLoading || !!settingsError || noEcosystemsEnabled ||
+            projectLoading || !!projectError
+          }
             className="hidden"
           />
         </div>
@@ -383,7 +543,7 @@ function validateFile(file: File) {
               disabled={isBusy}
               onClick={removeFile}
               aria-label="Remove selected file"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface hover:text-danger disabled:opacity-50"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
             >
               <X size={18} />
             </button>
@@ -393,8 +553,11 @@ function validateFile(file: File) {
         <button
           type="button"
           onClick={handleStartScan}
-          disabled={!selectedFile || isBusy || settingsLoading || !!settingsError || noEcosystemsEnabled}
-          className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={
+            !selectedFile || isBusy || settingsLoading || !!settingsError ||
+            noEcosystemsEnabled || projectLoading || !!projectError
+          }
+          className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-white transition-all duration-200 hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50"
         >
           {isScanning ? (
             <>
@@ -428,6 +591,16 @@ function validateFile(file: File) {
               </p>
             </div>
           </div>
+
+          {projectId && (
+            <Link
+              href={`/dashboard/projects/${projectId}`}
+              className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover"
+            >
+              <FolderKanban size={16} />
+              View updated project dashboard
+            </Link>
+          )}
 
           {githubResult && (
             <div className="rounded-xl border border-border bg-surface p-5">
@@ -662,6 +835,9 @@ function validateFile(file: File) {
                         <VulnerabilityCard
                           key={`${vulnerability.id}-${vulnIndex}`}
                           vulnerability={vulnerability}
+                          packageName={dependency.package_name}
+                          ecosystem={dependency.ecosystem}
+                          currentVersion={dependency.declared_version}
                         />
                       ))}
                     </div>
@@ -717,5 +893,19 @@ function validateFile(file: File) {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function NewScanPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-4xl rounded-xl border border-border bg-surface p-6 text-sm text-muted">
+          Loading scan options...
+        </div>
+      }
+    >
+      <NewScanPageContent />
+    </Suspense>
   );
 }

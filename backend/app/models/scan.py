@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, JSON, Boolean
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, JSON, Boolean, Index
 
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -9,29 +9,25 @@ from app.db.database import Base
 class Scan(Base):
 
     __tablename__ = "scans"
+    __table_args__ = (Index("ix_scans_workspace_deleted_at", "workspace_id", "deleted_at"),)
 
     id = Column(Integer, primary_key=True, index=True)
+
+    workspace_id = Column(Integer, ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True)
+    deleted_at = Column(DateTime, nullable=True)
+    deleted_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
 
     project_id = Column(
         Integer, ForeignKey("projects.id", ondelete="SET NULL"), nullable=True
     )
 
     filename = Column(String(255), nullable=False)
-    source_type = Column(
-    String(20),
-    nullable=False,
-    default="UPLOAD"
-    )
+    source_type = Column(String(20), nullable=False, default="UPLOAD")
 
-    repository_url = Column(
-    String(500),
-    nullable=True
-    )
+    repository_url = Column(String(500), nullable=True)
 
-    repository_branch = Column(
-    String(255),
-    nullable=True
-    )
+    repository_branch = Column(String(255), nullable=True)
 
     status = Column(String(30), nullable=False, default="COMPLETED")
 
@@ -44,6 +40,8 @@ class Scan(Base):
     failed_dependencies = Column(Integer, nullable=False, default=0)
 
     vulnerability_summary = Column(JSON, nullable=True)
+
+    project = relationship("Project", back_populates="scans")
 
     created_at = Column(DateTime, server_default=func.current_timestamp())
 
@@ -89,7 +87,6 @@ class ScanDependency(Base):
     )
 
     outdated_status = Column(String(30), nullable=False, default="SKIPPED")
-
 
     latest_version = Column(String(255), nullable=True)
 

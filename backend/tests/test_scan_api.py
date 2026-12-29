@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.api.scans import check_ecosystem_enabled
+from app.models.project import Project
 
 
 client = TestClient(app)
@@ -25,7 +26,7 @@ def test_health_endpoint():
 def test_parse_package_json(monkeypatch):
     monkeypatch.setattr(
         "app.api.scans.check_ecosystem_enabled",
-        lambda filename, db: None
+        lambda filename, db, workspace_id: None
     )
 
     content = """
@@ -75,7 +76,7 @@ def test_unsupported_file():
 def test_empty_file(monkeypatch):
     monkeypatch.setattr(
         "app.api.scans.check_ecosystem_enabled",
-        lambda filename, db: None
+        lambda filename, db, workspace_id: None
     )
 
     response = client.post(
@@ -95,7 +96,7 @@ def test_empty_file(monkeypatch):
 def test_invalid_package_json(monkeypatch):
     monkeypatch.setattr(
         "app.api.scans.check_ecosystem_enabled",
-        lambda filename, db: None
+        lambda filename, db, workspace_id: None
     )
 
     response = client.post(
@@ -115,8 +116,14 @@ def test_invalid_package_json(monkeypatch):
 def test_file_size_limit(monkeypatch):
     monkeypatch.setattr(
         "app.api.scans.check_ecosystem_enabled",
-        lambda filename, db: None
+        lambda filename, db, workspace_id: None
     )
+    # Keep this test independent of the user's saved upload-size setting.
+    monkeypatch.setattr(
+        "app.api.scans.get_max_file_size_bytes",
+        lambda db, workspace_id: 1024 * 1024
+    )
+
 
     content = "a" * (1024 * 1024 + 1)
 
@@ -131,7 +138,7 @@ def test_file_size_limit(monkeypatch):
 def test_invalid_utf8_file(monkeypatch):
     monkeypatch.setattr(
         "app.api.scans.check_ecosystem_enabled",
-        lambda filename, db: None
+        lambda filename, db, workspace_id: None
     )
 
     response = client.post(
@@ -158,7 +165,7 @@ def test_missing_uploaded_file():
 def test_parse_requirements_txt(monkeypatch):
     monkeypatch.setattr(
         "app.api.scans.check_ecosystem_enabled",
-        lambda filename, db: None
+        lambda filename, db, workspace_id: None
     )
 
     content = """
@@ -182,7 +189,7 @@ flask==3.0.0
 def test_parse_package_lock(monkeypatch):
     monkeypatch.setattr(
         "app.api.scans.check_ecosystem_enabled",
-        lambda filename, db: None
+        lambda filename, db, workspace_id: None
     )
 
     content = """
@@ -239,7 +246,7 @@ def test_unsupported_ecosystem_disabled():
             return MockQuery()
 
     try:
-        check_ecosystem_enabled("package.json", MockDB())
+        check_ecosystem_enabled("package.json", MockDB(), 1)
         assert False, "Expected HTTPException was not raised"
     except HTTPException as error:
         assert error.status_code == 403
@@ -255,7 +262,7 @@ async def test_analyze_dependency_file(monkeypatch):
 
     monkeypatch.setattr(
         "app.api.scans.check_ecosystem_enabled",
-        lambda filename, db: None
+        lambda filename, db, workspace_id: None
     )
 
     async def mock_scan_dependencies(dependencies):
@@ -276,12 +283,15 @@ async def test_analyze_dependency_file(monkeypatch):
         }
 
     def mock_save_scan_result(
-        db,
-        filename,
-        scan_result,
-        dependencies
-    ):
-        return SimpleNamespace(id=999)
+            db,
+            filename,
+            scan_result,
+            dependencies,
+            workspace_id,
+            created_by_user_id,
+            project_id=None
+        ):
+            return SimpleNamespace(id=999, project_id=project_id)
 
     monkeypatch.setattr(
         "app.api.scans.scan_dependencies",
@@ -317,7 +327,7 @@ async def test_analyze_dependency_file(monkeypatch):
 def test_analyze_invalid_package_json(monkeypatch):
     monkeypatch.setattr(
         "app.api.scans.check_ecosystem_enabled",
-        lambda filename, db: None
+        lambda filename, db, workspace_id: None
     )
 
     response = client.post(
@@ -352,7 +362,7 @@ def test_analyze_unsupported_file():
 def test_analyze_empty_file(monkeypatch):
     monkeypatch.setattr(
         "app.api.scans.check_ecosystem_enabled",
-        lambda filename, db: None
+        lambda filename, db, workspace_id: None
     )
 
     response = client.post(
@@ -372,8 +382,14 @@ def test_analyze_empty_file(monkeypatch):
 def test_analyze_file_size_limit(monkeypatch):
     monkeypatch.setattr(
         "app.api.scans.check_ecosystem_enabled",
-        lambda filename, db: None
+        lambda filename, db, workspace_id: None
     )
+    # Keep this test independent of the user's saved upload-size setting.
+    monkeypatch.setattr(
+        "app.api.scans.get_max_file_size_bytes",
+        lambda db, workspace_id: 1024 * 1024
+    )
+
 
     content = "a" * (1024 * 1024 + 1)
 
@@ -389,3 +405,120 @@ def test_analyze_file_size_limit(monkeypatch):
     )
 
     assert response.status_code == 413
+
+
+def test_analyze_invalid_utf8_file(monkeypatch):
+    monkeypatch.setattr(
+        "app.api.scans.check_ecosystem_enabled",
+        lambda filename, db, workspace_id: None
+    )
+
+    response = client.post(
+        "/scans/analyze",
+        files={
+            "file": (
+                "requirements.txt",
+                b"\xff\xfe\xfa",
+                "text/plain"
+            )
+        }
+    )
+
+    assert response.status_code == 400
+    assert "valid UTF-8" in response.json()["detail"]
+
+
+def test_analyze_with_valid_project(client, test_db, monkeypatch):
+    project = Project(name="Upload Test Project")
+
+    test_db.add(project)
+    test_db.commit()
+    test_db.refresh(project)
+
+    monkeypatch.setattr(
+        "app.api.scans.check_ecosystem_enabled",
+        lambda filename, db, workspace_id: None
+    )
+
+    async def mock_scan_dependencies(dependencies):
+        return {
+            "total_dependencies": len(dependencies),
+            "scanned_dependencies": len(dependencies),
+            "skipped_dependencies": 0,
+            "failed_dependencies": 0,
+            "summary": {},
+            "results": []
+        }
+
+    monkeypatch.setattr(
+        "app.api.scans.scan_dependencies",
+        mock_scan_dependencies
+    )
+
+    response = client.post(
+        "/scans/analyze",
+        data={"project_id": str(project.id)},
+        files={
+            "file": (
+                "package.json",
+                '{"dependencies": {"express": "4.18.2"}}',
+                "application/json"
+            )
+        }
+    )
+
+    assert response.status_code == 200
+    assert response.json()["project_id"] == project.id
+
+
+def test_analyze_with_nonexistent_project(client, monkeypatch):
+    monkeypatch.setattr(
+        "app.api.scans.check_ecosystem_enabled",
+        lambda filename, db, workspace_id: None
+    )
+
+    response = client.post(
+        "/scans/analyze",
+        data={"project_id": "99999"},
+        files={
+            "file": (
+                "package.json",
+                '{"dependencies": {"express": "4.18.2"}}',
+                "application/json"
+            )
+        }
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Project not found."
+
+
+def test_analyze_with_archived_project(client, test_db, monkeypatch):
+    project = Project(
+        name="Archived Test Project",
+        is_archived=True
+    )
+
+    test_db.add(project)
+    test_db.commit()
+    test_db.refresh(project)
+
+    monkeypatch.setattr(
+        "app.api.scans.check_ecosystem_enabled",
+        lambda filename, db, workspace_id: None
+    )
+
+    response = client.post(
+        "/scans/analyze",
+        data={"project_id": str(project.id)},
+        files={
+            "file": (
+                "package.json",
+                '{"dependencies": {"express": "4.18.2"}}',
+                "application/json"
+            )
+        }
+    )
+
+    assert response.status_code == 400
+    assert "archived project" in response.json()["detail"]
