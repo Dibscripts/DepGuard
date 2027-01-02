@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import { clerkClient } from "@clerk/nextjs/server";
 import { loadWorkspaceIdentity } from "@/lib/server-identity";
+import type { ServerWorkspace } from "@/lib/server-identity";
 import { WorkspaceSelector } from "@/components/workspace/workspace-selector";
 
 export const instant = false;
@@ -41,12 +42,55 @@ async function acceptClerkWorkspaceInvitation(): Promise<string | null> {
   }
 }
 
+async function loadAdminWorkspaceOptions(): Promise<ServerWorkspace[] | null> {
+  const session = await auth();
+  const token = await session.getToken();
+  if (!token) return null;
+
+  const backendUrl = process.env.BACKEND_API_URL ?? "http://127.0.0.1:8000";
+  try {
+    const base = new URL(backendUrl);
+    const apiBase = `${base.origin}${base.pathname.replace(/\/$/, "")}/`;
+    const response = await fetch(new URL("auth/admin/workspaces", apiBase), {
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+
+    const records = await response.json();
+    if (!Array.isArray(records)) return null;
+    return records
+      .filter((item: { can_access?: boolean; can_delete?: boolean }) =>
+        item.can_access === true || (item.can_access === undefined && item.can_delete === true),
+      )
+      .map((item: { workspace_id: number; workspace_name: string }) => ({
+        workspace_id: item.workspace_id,
+        workspace_name: item.workspace_name,
+        role: "ADMIN" as const,
+      }));
+  } catch {
+    return null;
+  }
+}
+
 export default async function WorkspaceEntryPage() {
   await auth.protect();
   const invitationError = await acceptClerkWorkspaceInvitation();
   const result = await loadWorkspaceIdentity();
+  const adminWorkspaces = await loadAdminWorkspaceOptions();
 
-  if (result.kind === "READY" && result.identity.active_workspace_id && result.identity.role) {
+  if (adminWorkspaces?.length) {
+    const activeAdminWorkspace = result.kind === "READY"
+      ? adminWorkspaces.find((workspace) => workspace.workspace_id === result.identity.active_workspace_id)
+      : undefined;
+    if (activeAdminWorkspace) redirect("/admin");
+    return <WorkspaceSelector workspaces={adminWorkspaces} activeWorkspaceId={null} />;
+  }
+
+  const activeIdentityWorkspace = result.kind === "READY"
+    ? result.identity.workspaces.find((workspace) => workspace.workspace_id === result.identity.active_workspace_id)
+    : undefined;
+  if (result.kind === "READY" && activeIdentityWorkspace && result.identity.role === activeIdentityWorkspace.role) {
     redirect(result.identity.role === "ADMIN" ? "/admin" : "/dashboard");
   }
   if (result.kind === "READY") {

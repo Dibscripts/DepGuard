@@ -6,6 +6,7 @@ import { Archive, Building2, Clock3, LoaderCircle, Plus, RefreshCw, RotateCcw, S
 import {
   archiveWorkspace,
   createManagedWorkspace,
+  getCurrentIdentity,
   getArchivedWorkspaces,
   getManagedWorkspaces,
   getTrashedWorkspaces,
@@ -139,9 +140,57 @@ export default function AdminWorkspacesPage() {
     }
   }
 
+  async function removeWorkspaceFromActiveSelection(
+    workspace: ManagedWorkspaceOption,
+    action: () => Promise<void>,
+    successMessage: string,
+  ) {
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const identity = await getCurrentIdentity();
+      const activeWorkspaceIdBeforeAction = identity.active_workspace_id;
+      await action();
+      setNotice(successMessage);
+      await refresh();
+
+      // A workspace already in Trash is no longer returned as active by /auth/me,
+      // even when the browser still has its old workspace cookie. Recover in that
+      // case too, and preserve the current selection when it is still accessible.
+      const remainingWorkspaces = await getManagedWorkspaces();
+      const activeWorkspaceStillAvailable = activeWorkspaceIdBeforeAction !== null
+        && remainingWorkspaces.some((item) => item.workspace_id === activeWorkspaceIdBeforeAction && item.can_access);
+      const deletingCurrentOrStaleWorkspace = activeWorkspaceIdBeforeAction === workspace.workspace_id
+        || activeWorkspaceIdBeforeAction === null
+        || !activeWorkspaceStillAvailable;
+
+      if (deletingCurrentOrStaleWorkspace) {
+        // Force a document navigation so the server revalidates the cookie and
+        // displays the workspace chooser instead of keeping the deleted shell alive.
+        window.location.assign(new URL("/workspace", window.location.origin).toString());
+      }
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : "Unable to update this workspace.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function moveToTrash(workspace: ManagedWorkspaceOption) {
     if (!window.confirm(`Move “${workspace.workspace_name}” to Trash? Members will lose access. Its data can be restored for 30 days.`)) return;
-    void runAction(() => trashWorkspace(workspace.workspace_id), `“${workspace.workspace_name}” is in Trash for 30 days.`);
+    void removeWorkspaceFromActiveSelection(workspace, () => trashWorkspace(workspace.workspace_id), `“${workspace.workspace_name}” is in Trash for 30 days.`);
+  }
+
+  function moveActiveWorkspaceToTrash(workspace: ManagedWorkspaceOption) {
+    if (!window.confirm(`Move “${workspace.workspace_name}” to Trash? It will immediately become inaccessible, and its data can be restored for 30 days.`)) return;
+    // Older deployed API instances require a workspace to be archived before
+    // it can be trashed. Keep the active-row Delete action self-contained by
+    // performing both lifecycle transitions in sequence.
+    void removeWorkspaceFromActiveSelection(workspace, async () => {
+      await archiveWorkspace(workspace.workspace_id);
+      await trashWorkspace(workspace.workspace_id);
+    }, `“${workspace.workspace_name}” is in Trash for 30 days.`);
   }
 
   function permanentlyDelete(workspace: ManagedWorkspaceOption) {
@@ -153,7 +202,8 @@ export default function AdminWorkspacesPage() {
       setError("The workspace name did not match. Nothing was deleted.");
       return;
     }
-    void runAction(
+    void removeWorkspaceFromActiveSelection(
+      workspace,
       () => permanentlyDeleteWorkspace(workspace.workspace_id, typedName),
       `“${workspace.workspace_name}” and its data were permanently deleted.`,
     );
@@ -196,7 +246,7 @@ export default function AdminWorkspacesPage() {
                 <div className="flex min-w-0 items-center gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Building2 size={17} /></span><OwnerDetails workspace={workspace} /></div>
                 <div className="flex flex-wrap items-center gap-2">
                   {(workspace.can_access ?? workspace.can_delete) ? <button type="button" disabled={saving} onClick={() => void (async () => { try { setSaving(true); await setAdminWorkspace(workspace.workspace_id); router.push("/admin"); router.refresh(); } catch (openError) { setError(openError instanceof Error ? openError.message : "Unable to open workspace."); } finally { setSaving(false); } })()} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground hover:bg-surface-secondary disabled:opacity-50">Manage</button> : <span className="px-2 text-xs text-muted">Private to owner</span>}
-                  {workspace.can_delete ? <button type="button" disabled={saving} onClick={() => void runAction(() => archiveWorkspace(workspace.workspace_id), `“${workspace.workspace_name}” was archived.`)} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground hover:bg-surface-secondary disabled:opacity-50"><Archive size={14} /> Archive</button> : <span className="px-2 text-xs text-muted">Owner controls deletion</span>}
+                  {workspace.can_delete ? <><button type="button" disabled={saving} onClick={() => void runAction(() => archiveWorkspace(workspace.workspace_id), `“${workspace.workspace_name}” was archived.`)} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground hover:bg-surface-secondary disabled:opacity-50"><Archive size={14} /> Archive</button><button type="button" disabled={saving} onClick={() => moveActiveWorkspaceToTrash(workspace)} className="inline-flex items-center gap-1.5 rounded-lg border border-danger/30 px-3 py-2 text-xs font-semibold text-danger hover:bg-danger/5 disabled:opacity-50"><Trash2 size={14} /> Delete</button></> : <span className="px-2 text-xs text-muted">Owner controls deletion</span>}
                 </div>
               </li>
             ))}

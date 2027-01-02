@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, LoaderCircle } from "lucide-react";
-import { setActiveWorkspace } from "@/lib/api";
+import { getManagedWorkspaces, setActiveWorkspace } from "@/lib/api";
 import type { ServerWorkspace } from "@/lib/server-identity";
 
 export function WorkspaceSelector({
@@ -15,11 +15,33 @@ export function WorkspaceSelector({
   activeWorkspaceId: number | null;
 }) {
   const router = useRouter();
+  const [options, setOptions] = useState(workspaces);
   const [selectedId, setSelectedId] = useState(
     activeWorkspaceId ? String(activeWorkspaceId) : "",
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (options.length > 0) return;
+
+    let active = true;
+    getManagedWorkspaces()
+      .then((records) => {
+        if (!active) return;
+        setOptions(records
+          .filter((item) => item.can_access || item.can_delete)
+          .map((item) => ({
+            workspace_id: item.workspace_id,
+            workspace_name: item.workspace_name,
+            role: "ADMIN" as const,
+          })));
+      })
+      .catch(() => {
+        // Members do not have access to the Admin-only workspace list.
+      });
+    return () => { active = false; };
+  }, [options.length]);
 
   async function handleContinue() {
     const workspaceId = Number(selectedId);
@@ -55,12 +77,17 @@ export function WorkspaceSelector({
           className="mt-2 w-full rounded-lg border border-border bg-background px-4 py-3 text-sm text-foreground outline-none focus:border-primary"
         >
           <option value="">Select a workspace</option>
-          {workspaces.map((workspace) => (
+          {options.map((workspace) => (
             <option key={workspace.workspace_id} value={workspace.workspace_id}>
               {workspace.workspace_name} · {workspace.role === "ADMIN" ? "Admin" : "Member"}
             </option>
           ))}
         </select>
+        {options.length === 0 && (
+          <p role="alert" className="mt-3 text-sm text-danger">
+            No accessible active workspaces were found for this account. Try again after refreshing, or create a workspace below.
+          </p>
+        )}
         {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
         <button
           type="button"

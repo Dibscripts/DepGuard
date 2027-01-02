@@ -23,7 +23,12 @@ async function ProtectedDashboard({ children }: { children: ReactNode }) {
   await auth.protect();
   const result = await loadWorkspaceIdentity();
   if (result.kind !== "READY") redirect("/workspace");
-  if (!result.identity.active_workspace_id || !result.identity.role) redirect("/workspace");
+  const activeWorkspace = result.identity.workspaces.find(
+    (workspace) => workspace.workspace_id === result.identity.active_workspace_id,
+  );
+  if (!activeWorkspace || !result.identity.role || activeWorkspace.role !== result.identity.role) {
+    redirect("/workspace");
+  }
   const identity: ServerIdentity = result.identity;
 
   return (

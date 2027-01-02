@@ -423,11 +423,12 @@ def trash_workspace(
 ):
     _require_platform_admin(user)
     workspace = _get_workspace_for_admin_lifecycle(workspace_id, user, db)
-    if workspace.archived_at is None:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Archive the workspace before moving it to Trash.")
     if workspace.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This workspace is already in Trash.")
     now = datetime.utcnow()
+    if workspace.archived_at is None:
+        workspace.archived_at = now
+        record_audit(db, workspace_id=workspace.id, actor_user_id=user.id, action="WORKSPACE_ARCHIVED", entity_type="WORKSPACE", entity_id=workspace.id, summary=f"Archived workspace {workspace.name}", details={"workspace_name": workspace.name, "reason": "moved_to_trash"})
     workspace.deleted_at = now
     workspace.delete_after = now + timedelta(days=30)
     workspace.deleted_by_user_id = user.id
